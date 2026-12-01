@@ -23,6 +23,11 @@ on:
 permissions:
   contents: read
 
+# One promotion at a time per service; never cancel one halfway.
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -96,7 +101,13 @@ jobs:
             exit 0
           fi
           git commit -m "Deploy ${SERVICE} at ${IMAGE_SHA}"
-          git push origin main   # auto-merge of the bump; Argo CD (syncPolicy: automated) reconciles
+          # Auto-merge of the bump; other services push to the same main, so rebase and retry.
+          for attempt in 1 2 3 4 5; do
+            git push origin main && break
+            [ "$attempt" = 5 ] && { echo "::error::push to atlas-gitops failed after 5 attempts"; exit 1; }
+            sleep $((attempt * 2))
+            git pull --rebase origin main
+          done
           echo "Promoted ${SERVICE}@${IMAGE_SHA} in atlas-gitops; Argo CD will reconcile."
 
       - name: Report deploy event to Atlas (best-effort)

@@ -35,9 +35,12 @@ jobs:
       - name: Test (with coverage)
         id: cover
         run: |
-          go test ./... -coverprofile=cover.out || true
+          # Fail on test failure, but only after writing the coverage output.
+          rc=0
+          go test ./... -coverprofile=cover.out || rc=$?
           pct="$(go tool cover -func=cover.out 2>/dev/null | awk '/^total:/{gsub(/%/,"",$3); print int($3)}')"
           echo "pct=${pct:-0}" >> "$GITHUB_OUTPUT"
+          exit "$rc"
       - run: go build ./...
       - name: Log in to GHCR
         uses: docker/login-action@v3
